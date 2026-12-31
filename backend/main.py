@@ -26,8 +26,14 @@ load_dotenv(Path(__file__).with_name(".env"))
 load_dotenv(Path(__file__).resolve().parent.parent / ".env.local")
 
 DB_PATH = Path(__file__).with_name("luma.db")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+allowed_origins = {
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", FRONTEND_URL).split(",")
+    if origin.strip()
+}
 app = FastAPI(title="GW OSPO Luma API", version="1.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=sorted(allowed_origins), allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 class AttendeeCreate(BaseModel):
     name: str
@@ -40,7 +46,6 @@ class LoginRequest(BaseModel):
     password: str
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID") or os.getenv("NEXT_PUBLIC_GOOGLE_CLIENT_ID", "")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
@@ -146,7 +151,9 @@ def google_callback(credential: str = Form(...)) -> RedirectResponse:
             claims = json.loads(response.read().decode("utf-8"))
     except Exception:
         return RedirectResponse(f"{FRONTEND_URL}?auth_error=Google%20could%20not%20verify%20this%20sign-in")
-    if claims.get("aud") != GOOGLE_CLIENT_ID or claims.get("email_verified") != "true":
+    audience_matches = str(claims.get("aud", "")).strip() == GOOGLE_CLIENT_ID.strip()
+    email_is_verified = claims.get("email_verified") is True or str(claims.get("email_verified", "")).lower() == "true"
+    if not audience_matches or not email_is_verified:
         return RedirectResponse(f"{FRONTEND_URL}?auth_error=Google%20account%20verification%20failed")
     email = str(claims.get("email", "")).lower()
     name = claims.get("name") or email.split("@", 1)[0]

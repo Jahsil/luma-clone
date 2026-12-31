@@ -12,7 +12,10 @@ export function Login({
   api: string;
 }) {
   const googleButton = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("auth_error") || "";
+  });
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId) {
